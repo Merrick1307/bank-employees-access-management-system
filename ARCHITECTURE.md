@@ -12,8 +12,8 @@
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                      BEAMS (Django REST Framework)                   │
-│                     http://localhost:8001/api/v1/                    │
+│                      BEAMS (Django REST Framework)                  │
+│                     http://localhost:8001/api/v1/                   │
 │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐   │
 │  │    Core     │ │ Applications│ │  Access     │ │Certifications│  │
 │  │  (Auth)     │ │ (Catalog)   │ │  Requests   │ │ (Review)     │  │

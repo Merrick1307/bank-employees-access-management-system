@@ -13,72 +13,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .hex_iam_client import hex_iam_client, HexIAMError, HexIAMAuthenticationError, HexIAMConnectionError
-from .serializers import LoginSerializer, TokenResponseSerializer
+from .serializers import TokenResponseSerializer
 from apps.audit.models import AuditLog
 
 
 logger = logging.getLogger(__name__)
-
-
-class LoginView(APIView):
-    """
-    Authenticate user via HEX IAM.
-    
-    POST /api/v1/auth/login/
-    """
-    permission_classes = [AllowAny]
-    
-    def post(self, request):
-        serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        email = serializer.validated_data["email"]
-        password = serializer.validated_data["password"]
-        tenant_id = request.headers.get("X-Tenant-ID") or serializer.validated_data.get("tenant_id")
-        
-        if not tenant_id:
-            return Response(
-                {"error": "X-Tenant-ID header required"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        try:
-            tokens = async_to_sync(hex_iam_client.login)(
-                email=email,
-                password=password,
-                tenant_id=tenant_id,
-                user_agent=request.META.get("HTTP_USER_AGENT")
-            )
-            
-            AuditLog.log(
-                AuditLog.EventType.LOGIN,
-                f"User {email} logged in",
-                tenant_id=tenant_id,
-                request=request,
-                actor_email=email
-            )
-            
-            return Response(TokenResponseSerializer(tokens).data)
-            
-        except HexIAMAuthenticationError as e:
-            AuditLog.log(
-                AuditLog.EventType.LOGIN_FAILED,
-                f"Login failed for {email}: {e.message}",
-                tenant_id=tenant_id,
-                request=request,
-                severity="warning",
-                actor_email=email
-            )
-            return Response(
-                {"error": "Invalid credentials"},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
-        except HexIAMError as e:
-            logger.error(f"HEX IAM error during login: {e}")
-            return Response(
-                {"error": "Authentication service unavailable"},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE
-            )
 
 
 class LogoutView(APIView):
@@ -454,3 +393,65 @@ class OAuthLogoutView(APIView):
         )
         
         return Response({"logout_url": logout_url})
+
+
+class AuthorizeTestView(APIView):
+    """
+    Test authorization check - for JWT Debugger demo.
+    
+    POST /api/v1/auth/authorize-test/
+    
+    Demonstrates both local (O(1)) and live (API call) authorization modes.
+    """
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        resource = request.data.get("resource")
+        action = request.data.get("action")
+        mode = request.data.get("mode", "local")  # "local" or "live"
+        
+        if not resource or not action:
+            return Response(
+                {"error": "resource and action are required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        token = getattr(request, "hex_token", None)
+        if not token:
+            return Response(
+                {"error": "No token available"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        
+        try:
+            if mode == "live":
+                # Call HEX IAM's /authorize/authorize endpoint
+                allowed = async_to_sync(hex_iam_client.authorize_live)(
+                    token=token,
+                    action=action,
+                    resource=resource
+                )
+                method = "live"
+            else:
+                # O(1) local check using embedded JWT policy
+                allowed = hex_iam_client.check_permission_local(
+                    token=token,
+                    action=action,
+                    resource=resource
+                )
+                method = "local"
+            
+            return Response({
+                "allowed": allowed,
+                "resource": resource,
+                "action": action,
+                "method": method,
+                "live_authz_enabled": hex_iam_client.live_authz,
+            })
+            
+        except HexIAMError as e:
+            logger.error(f"Authorization test error: {e}")
+            return Response(
+                {"error": str(e.message), "allowed": False},
+                status=status.HTTP_200_OK
+            )

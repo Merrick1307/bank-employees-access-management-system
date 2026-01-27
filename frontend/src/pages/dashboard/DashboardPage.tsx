@@ -1,157 +1,164 @@
-import { useQuery } from '@tanstack/react-query'
-import { Key, FileText, CheckSquare, AlertTriangle } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/services/api'
+import { useNavigate } from 'react-router-dom'
+import { Shield, Users, ScrollText, Code, ShieldCheck, ShieldX } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { useAuthStore } from '@/stores/auth'
 
 export default function DashboardPage() {
+  const navigate = useNavigate()
   const { user, hasPermission } = useAuthStore()
   
-  const { data: myAccessData } = useQuery({
-    queryKey: ['my-access'],
-    queryFn: () => api.getMyAccess(),
-  })
-  
-  const { data: myRequestsData } = useQuery({
-    queryKey: ['my-requests'],
-    queryFn: () => api.getMyRequests(),
-  })
-  
-  const { data: pendingApprovalsData } = useQuery({
-    queryKey: ['pending-approvals'],
-    queryFn: () => api.getPendingApprovals(),
-    enabled: hasPermission('access_requests', 'approve'),
-  })
-  
-  const { data: certificationsData } = useQuery({
-    queryKey: ['certifications'],
-    queryFn: () => api.getMyCertificationItems(),
-    enabled: hasPermission('certifications', 'approve'),
-  })
-  
-  // Handle paginated responses (results array) or direct arrays
-  const myAccess = myAccessData?.results || myAccessData || []
-  const myRequests = myRequestsData?.results || myRequestsData || []
-  const pendingApprovals = pendingApprovalsData?.results || pendingApprovalsData || []
-  const certifications = certificationsData?.results || certificationsData || []
+  // Demo permission checks to showcase
+  const canReadAuditLogs = hasPermission('audit_logs', 'read')
+  const canManageEmployees = hasPermission('employees', 'manage')
+  const canManagePolicies = hasPermission('policies', 'manage')
   
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-gray-900">Dashboard</h2>
-        <p className="text-muted-foreground">Welcome back, {user?.email}</p>
+        <h2 className="text-2xl font-bold text-gray-900">HEX IAM Showcase</h2>
+        <p className="text-muted-foreground">Welcome, {user?.email}</p>
       </div>
-      
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">My Entitlements</CardTitle>
-            <Key className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{Array.isArray(myAccess) ? myAccess.length : 0}</div>
-            <p className="text-xs text-muted-foreground">Active access rights</p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">My Requests</CardTitle>
-            <FileText className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {Array.isArray(myRequests) ? myRequests.filter((r: any) => r.status === 'pending').length : 0}
+
+      {/* User Info Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Shield className="h-5 w-5" />
+            Your Identity
+          </CardTitle>
+          <CardDescription>
+            Authenticated via HEX IAM OAuth 2.0 / OIDC
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div>
+              <p className="text-sm text-muted-foreground">Email</p>
+              <p className="font-medium">{user?.email}</p>
             </div>
-            <p className="text-xs text-muted-foreground">Pending requests</p>
-          </CardContent>
-        </Card>
+            <div>
+              <p className="text-sm text-muted-foreground">Tenant ID</p>
+              <p className="font-mono text-sm">{user?.tenantId}</p>
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">Role</p>
+              <Badge variant="secondary">{user?.role || 'user'}</Badge>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Permission Demo Cards */}
+      <div>
+        <h3 className="text-lg font-semibold mb-4">Permission-Gated Features</h3>
+        <p className="text-sm text-muted-foreground mb-4">
+          These cards demonstrate O(1) local permission checks using the embedded JWT policy.
+          Your visibility depends on your HEX IAM permissions.
+        </p>
         
-        {hasPermission('access_requests', 'approve') && (
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Pending Approvals</CardTitle>
-              <CheckSquare className="h-4 w-4 text-muted-foreground" />
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card className={!canReadAuditLogs ? 'opacity-50' : ''}>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <ScrollText className="h-4 w-4" />
+                  Audit Logs
+                </CardTitle>
+                {canReadAuditLogs ? (
+                  <ShieldCheck className="h-4 w-4 text-green-600" />
+                ) : (
+                  <ShieldX className="h-4 w-4 text-red-500" />
+                )}
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{Array.isArray(pendingApprovals) ? pendingApprovals.length : 0}</div>
-              <p className="text-xs text-muted-foreground">Awaiting your action</p>
+              <p className="text-sm text-muted-foreground mb-3">
+                Requires: <code className="text-xs bg-slate-100 px-1 rounded">audit_logs:read</code>
+              </p>
+              <Button 
+                size="sm" 
+                disabled={!canReadAuditLogs}
+                onClick={() => navigate('/audit-logs')}
+              >
+                {canReadAuditLogs ? 'View Logs' : 'Access Denied'}
+              </Button>
             </CardContent>
           </Card>
-        )}
-        
-        {hasPermission('certifications', 'approve') && (
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Certifications</CardTitle>
-              <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+
+          <Card className={!canManageEmployees ? 'opacity-50' : ''}>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Users className="h-4 w-4" />
+                  Employee Management
+                </CardTitle>
+                {canManageEmployees ? (
+                  <ShieldCheck className="h-4 w-4 text-green-600" />
+                ) : (
+                  <ShieldX className="h-4 w-4 text-red-500" />
+                )}
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{Array.isArray(certifications) ? certifications.length : 0}</div>
-              <p className="text-xs text-muted-foreground">Pending reviews</p>
+              <p className="text-sm text-muted-foreground mb-3">
+                Requires: <code className="text-xs bg-slate-100 px-1 rounded">employees:manage</code>
+              </p>
+              <Button 
+                size="sm" 
+                disabled={!canManageEmployees}
+                onClick={() => navigate('/directory')}
+              >
+                {canManageEmployees ? 'Manage' : 'Access Denied'}
+              </Button>
             </CardContent>
           </Card>
-        )}
+
+          <Card className={!canManagePolicies ? 'opacity-50' : ''}>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Shield className="h-4 w-4" />
+                  Policy Administration
+                </CardTitle>
+                {canManagePolicies ? (
+                  <ShieldCheck className="h-4 w-4 text-green-600" />
+                ) : (
+                  <ShieldX className="h-4 w-4 text-red-500" />
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground mb-3">
+                Requires: <code className="text-xs bg-slate-100 px-1 rounded">policies:manage</code>
+              </p>
+              <Button size="sm" disabled={!canManagePolicies}>
+                {canManagePolicies ? 'Manage Policies' : 'Access Denied'}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </div>
-      
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Activity</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {Array.isArray(myRequests) && myRequests.length > 0 ? (
-                myRequests.slice(0, 5).map((request: any) => (
-                  <div key={request.id} className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium">{request.request_number}</p>
-                      <p className="text-xs text-muted-foreground">{request.application_name}</p>
-                    </div>
-                    <span className={`rounded-full px-2 py-1 text-xs ${
-                      request.status === 'approved' ? 'bg-green-100 text-green-800' :
-                      request.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                      request.status === 'rejected' ? 'bg-red-100 text-red-800' :
-                      'bg-gray-100 text-gray-800'
-                    }`}>
-                      {request.status_display}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">No recent activity</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader>
-            <CardTitle>My Access by Application</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {Array.isArray(myAccess) && myAccess.length > 0 ? (
-                myAccess.slice(0, 5).map((ent: any) => (
-                  <div key={ent.id} className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium">{ent.entitlement?.name || ent.name}</p>
-                      <p className="text-xs text-muted-foreground">{ent.entitlement?.application_name || ent.application_name}</p>
-                    </div>
-                    {ent.expires_at && (
-                      <span className="text-xs text-muted-foreground">
-                        Expires: {new Date(ent.expires_at).toLocaleDateString()}
-                      </span>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">No access yet</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+
+      {/* Quick Links */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Explore HEX IAM Features</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Button variant="outline" className="justify-start" onClick={() => navigate('/jwt-debugger')}>
+              <Code className="mr-2 h-4 w-4" />
+              JWT Debugger - Inspect your token and test permissions
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={() => navigate('/sessions')}>
+              <Shield className="mr-2 h-4 w-4" />
+              Sessions - Manage your active login sessions
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

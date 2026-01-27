@@ -1,15 +1,80 @@
-# BEAMS - Bank Employee Access Management System
+# BEAMS - HEX IAM Showcase Application
 
-Enterprise-grade access management platform for banking systems, integrating with HEX IAM for authentication and authorization.
+A demonstration application showcasing **HEX IAM** integration for authentication and authorization. BEAMS (Bank Employee Access Management System) serves as a real-world example of how applications integrate with HEX IAM's OAuth 2.0/OIDC flows and leverage embedded JWT policies for O(1) authorization.
 
-## Features
+## What This Demonstrates
 
-- **Access Request Workflows** - Self-service portal with multi-level approvals
-- **HEX IAM Integration** - Seamless auth/authz via external IAM
-- **Segregation of Duties** - SoD policy engine with violation detection
-- **Access Certifications** - Periodic review campaigns for compliance
-- **Comprehensive Audit** - Full audit trail for regulatory requirements
-- **Application Onboarding** - Centralized management of banking systems
+| HEX IAM Feature | BEAMS Implementation |
+|-----------------|----------------------|
+| **OAuth 2.0 / OIDC** | Login via HEX IAM consent screen, token exchange |
+| **JWT with Embedded Policy** | O(1) local permission checks without API calls |
+| **Bitwise Permissions** | `hasPermission(resource, action)` using policy bits |
+| **Session Management** | View/revoke sessions via HEX IAM |
+| **Multi-Tenancy** | Tenant ID in JWT, scoped data access |
+
+## Quick Demo Walkthrough
+
+### 1. Prerequisites
+
+Make sure you have running:
+- **HEX IAM** at `http://localhost:8000`
+- **PostgreSQL** and **Redis**
+
+### 2. Setup BEAMS
+
+```bash
+# Clone and install
+cd beams
+poetry install
+cp .env.example .env
+
+# Configure HEX IAM connection in .env:
+# HEX_IAM_URL=http://localhost:8000
+# HEX_IAM_CLIENT_ID=<your-oidc-client-id>
+# HEX_IAM_CLIENT_SECRET=<your-oidc-client-secret>
+
+# Run migrations
+python manage.py migrate
+
+# Seed demo data (local only)
+python manage.py seed_demo
+
+# Or seed both BEAMS and HEX IAM with demo users
+python manage.py seed_demo --with-hex-iam --admin-email=admin@hexalgon.com --admin-password=yourpass
+
+# Start backend
+python manage.py runserver 8001
+```
+
+### 3. Setup Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev   # Runs on http://localhost:5173
+```
+
+### 4. Demo Flow
+
+1. **Open** `http://localhost:5173`
+2. **Click** "Sign in with HEX IAM" → redirects to HEX IAM consent screen
+3. **Login** with demo credentials (if seeded):
+   - `alice@demobank.com` / `demo123!` (admin - full access)
+   - `bob@demobank.com` / `demo123!` (manager - limited access)
+   - `carol@demobank.com` / `demo123!` (user - read only)
+4. **Dashboard** shows your identity and permission-gated feature cards
+5. **JWT Debugger** page lets you inspect your token and test permissions
+6. **Sessions** page shows active sessions from HEX IAM
+
+### 5. Key Pages to Explore
+
+| Page | What It Shows |
+|------|---------------|
+| `/dashboard` | Identity info, permission-gated UI cards |
+| `/jwt-debugger` | Decoded JWT, embedded policy visualization, permission tester |
+| `/sessions` | HEX IAM session management |
+| `/directory` | Authenticated employee list |
+| `/audit-logs` | Permission-gated (requires `audit_logs:read`) |
 
 ## Architecture
 
@@ -123,151 +188,156 @@ celery -A config beat -l INFO
 
 ## API Endpoints
 
-### Authentication (via HEX IAM)
+### OAuth/OIDC (Primary Authentication)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/v1/auth/login/` | Login via HEX IAM |
+| GET | `/api/v1/auth/oauth/authorize/` | Get HEX IAM authorization URL |
+| GET | `/api/v1/auth/oauth/callback/` | OAuth callback (exchanges code for tokens) |
+| POST | `/api/v1/auth/oauth/logout/` | OIDC logout |
+
+### Session Management
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
 | POST | `/api/v1/auth/logout/` | Logout current session |
 | POST | `/api/v1/auth/logout-all/` | Logout all sessions |
 | POST | `/api/v1/auth/refresh/` | Refresh access token |
 | GET | `/api/v1/auth/sessions/` | List active sessions |
 | DELETE | `/api/v1/auth/sessions/{jti}/` | Revoke specific session |
-| GET | `/api/v1/auth/me/` | Current user info |
+| GET | `/api/v1/auth/me/` | Current user info from token |
 
-### Access Requests
+### Protected Endpoints (Demonstrate Authorization)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/access-requests/` | List access requests |
-| POST | `/api/v1/access-requests/` | Create new request |
-| GET | `/api/v1/access-requests/{id}/` | Get request details |
-| POST | `/api/v1/access-requests/{id}/submit/` | Submit for approval |
-| POST | `/api/v1/access-requests/{id}/cancel/` | Cancel request |
+| Method | Endpoint | Required Permission |
+|--------|----------|---------------------|
+| GET | `/api/v1/employees/` | `employees:read` |
+| GET | `/api/v1/audit/logs/` | `audit_logs:read` + `audit_logs:export` |
 
-### Approvals
+## HEX IAM Integration Details
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/access-requests/pending-approvals/` | My pending approvals |
-| POST | `/api/v1/access-requests/{id}/approve/` | Approve request |
-| POST | `/api/v1/access-requests/{id}/reject/` | Reject request |
+### O(1) Local Permission Check (Frontend)
 
-### Applications & Entitlements
+```typescript
+// Frontend: useAuthStore hasPermission
+const { hasPermission } = useAuthStore()
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/applications/` | List applications |
-| GET | `/api/v1/applications/{id}/entitlements/` | List entitlements |
+// Bitwise check against embedded JWT policy
+const canViewAudit = hasPermission('audit_logs', 'read')  // O(1)
+```
 
-### Certifications
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/certifications/campaigns/` | List campaigns |
-| GET | `/api/v1/certifications/my-items/` | My certification items |
-| POST | `/api/v1/certifications/items/{id}/certify/` | Certify access |
-| POST | `/api/v1/certifications/items/{id}/revoke/` | Revoke access |
-
-### Compliance
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/compliance/sod-rules/` | List SoD rules |
-| GET | `/api/v1/compliance/violations/` | List violations |
-| POST | `/api/v1/compliance/violations/{id}/accept-risk/` | Accept risk |
-
-## HEX IAM Integration
-
-BEAMS uses HEX IAM for:
-
-1. **Authentication** - Users login via HEX IAM, receive JWT
-2. **Session Management** - Track/revoke sessions via HEX IAM
-3. **Authorization** - Check permissions using embedded policy in JWT
-4. **Policy Provisioning** - Create/update HEX IAM policies on access grants
-
-### Permission Check (Local)
+### O(1) Local Permission Check (Backend)
 
 ```python
 from apps.core.hex_iam_client import hex_iam_client
 
-# Fast local check using JWT policy
+# Fast local check using JWT policy - no API call
 can_approve = hex_iam_client.check_permission_local(
-    token, "approve", "loan_applications"
+    token, "approve", "access_requests"
 )
 ```
 
-### Permission Check (API)
+### Bitwise Permission Values
+
+HEX IAM encodes permissions as bitwise values in the JWT:
+
+| Action | Bit Value |
+|--------|-----------|
+| read | 1 |
+| write | 2 |
+| delete | 4 |
+| approve | 8 |
+| manage | 16 |
+| export | 32 |
+
+**Example:** A policy value of `11` for `employees` means `read (1) + write (2) + approve (8)`.
+
+### JWT Payload Structure
+
+```json
+{
+  "iss": "https://iam.hexalgon.com",
+  "aud": "beams-client-id",
+  "sub": "alice@demobank.com",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000",
+  "tenant_id": "demo-tenant-001",
+  "role": "admin",
+  "policy": {
+    "employees": 63,
+    "audit_logs": 33,
+    "policies": 31
+  },
+  "iat": 1704067200,
+  "exp": 1704153600,
+  "jti": "unique-token-id"
+}
+```
+
+### Authorization Modes
+
+BEAMS supports two authorization modes via the `LIVE_AUTHZ` setting:
+
+| Mode | Setting | Description |
+|------|---------|-------------|
+| **Local (default)** | `LIVE_AUTHZ=False` | O(1) check using embedded JWT policy. Instant, no API call. |
+| **Live** | `LIVE_AUTHZ=True` | Calls HEX IAM `/authorize/authorize` endpoint. Real-time policy evaluation, revocation-aware. |
 
 ```python
-# Real-time check via HEX IAM API
-can_approve = await hex_iam_client.authorize(
-    token, "approve", "loan_applications"
-)
+# In settings
+HEX_IAM = {
+    "BASE_URL": "http://localhost:8000",
+    "LIVE_AUTHZ": True,  # Enable real-time authorization
+    "AUTHZ_CACHE_TTL": 60,  # Cache live authz results for 60 seconds
+    ...
+}
 ```
 
-### Policy Provisioning
+**When to use Live Authorization:**
+- Critical operations (financial transactions, data exports)
+- When you need real-time revocation awareness
+- Attribute-based access control (ABAC) with dynamic conditions
 
-```python
-# Grant access by creating HEX IAM policy
-await hex_iam_client.create_policy(
-    token=admin_token,
-    user_id=employee.hex_user_id,
-    tenant_id=tenant_id,
-    policy_id="loan_viewer",
-    resource="loan_applications",
-    actions=["read", "export"]
-)
+**When to use Local Authorization:**
+- UI rendering (show/hide elements)
+- Non-critical read operations
+- High-frequency permission checks
+
+## Seed Script
+
+```bash
+# Seed local BEAMS data only
+python manage.py seed_demo
+
+# Seed BEAMS + HEX IAM via onboarding endpoint
+python manage.py seed_demo --with-hex-iam
+
+# With custom HEX IAM URL and tenant domain
+python manage.py seed_demo --with-hex-iam \
+  --hex-iam-url=http://localhost:8000 \
+  --tenant-domain=demobank.com
 ```
 
-## Compliance Features
+**What the script creates:**
 
-### Segregation of Duties (SoD)
+| Component | Details |
+|-----------|---------|
+| **Tenant** | "Demo Bank" with domain `demobank.com` |
+| **Root User** | `admin@demobank.com` / `DemoAdmin123!` (role: root) |
+| **Policies** | `full_admin`, `employees_admin`, `audit_viewer` templates |
 
-Define conflicting access combinations:
+The script uses HEX IAM's `/api/v1/onboarding/tenant/` endpoint which creates the tenant, root user, and policy templates in a single request.
 
-```python
-# Example: Payment initiator cannot be payment approver
-SoDRule.objects.create(
-    name="Payment Initiation/Approval Conflict",
-    code="SOD-PAY-001",
-    severity="critical",
-    side_a_description="Payment Initiator",
-    side_b_description="Payment Approver",
-    block_request=True,
-    regulatory_reference="SOX"
-)
-```
-
-### Access Certification
-
-Schedule periodic access reviews:
-
-```python
-CertificationCampaign.objects.create(
-    name="Q1 2024 Access Review",
-    campaign_type="manager",
-    scheduled_start=datetime(2024, 1, 1),
-    scheduled_end=datetime(2024, 1, 31),
-    auto_revoke_uncertified=True
-)
-```
+**Note:** After onboarding, a verification email is sent. Verify the email or manually activate the user in HEX IAM before logging in. Additional users can be created via the HEX IAM admin UI.
 
 ## Development
 
-### Run Tests
-
 ```bash
+# Run backend
+python manage.py runserver 8001
+
+# Run frontend
+cd frontend && npm run dev
+
+# Run tests
 pytest
 ```
-
-### Code Formatting
-
-```bash
-black .
-ruff check .
-```
-
-## License
-
-Proprietary - All rights reserved.

@@ -93,16 +93,13 @@ class ApiClient {
     )
   }
   
-  // Auth - Legacy (with tenant_id)
-  async login(email: string, password: string, tenantId: string) {
-    const response = await this.client.post('/auth/login/', { email, password }, {
-      headers: { 'X-Tenant-ID': tenantId }
-    })
-    return response.data
-  }
-  
   async logout() {
     await this.client.post('/auth/logout/')
+  }
+  
+  async testAuthorization(resource: string, action: string, mode: 'local' | 'live' = 'local') {
+    const response = await this.client.post('/auth/authorize-test/', { resource, action, mode })
+    return response.data
   }
   
   // OAuth/OIDC Flow (preferred)
